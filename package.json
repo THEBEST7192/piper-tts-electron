@@ -1,8 +1,12 @@
 {
-  "name": "kokoro-tts-electron",
-  "productName": "kokoro-tts-electron",
+  "name": "piper-tts-electron",
+  "productName": "Piper TTS Electron",
   "version": "1.0.0",
-  "description": "My Electron application description",
+  "description": "A lightweight Electron application for Piper TTS",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/THEBEST7192/piper-tts-electron.git"
+  },
   "main": ".vite/build/main.js",
   "scripts": {
     "start": "electron-forge start",
@@ -31,6 +35,8 @@
     "vite": "^5.4.21"
   },
   "dependencies": {
-    "electron-squirrel-startup": "^1.0.1"
+    "@mintplex-labs/piper-tts-web": "^1.0.4",
+    "electron-squirrel-startup": "^1.0.1",
+    "onnxruntime-web": "^1.18.0"
   }
 }
