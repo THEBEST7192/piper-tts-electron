@@ -8,9 +8,12 @@ const stopBtn = document.getElementById('stop-btn');
 const statusDiv = document.getElementById('status');
 const audioPlayer = document.getElementById('audio-player');
 const streamToggle = document.getElementById('stream-toggle');
+const modelMgmtBtn = document.getElementById('model-mgmt-btn');
+const flushBtn = document.getElementById('flush-btn');
 
 let isGenerating = false;
 let shouldStop = false;
+let storedVoicesSet = new Set();
 
 generateBtn.addEventListener('click', async () => {
     const text = textInput.value.trim();
@@ -98,6 +101,8 @@ generateBtn.addEventListener('click', async () => {
                 statusDiv.textContent = 'Streaming stopped.';
             } else {
                 statusDiv.textContent = 'Streaming finished successfully!';
+                // Refresh voices list to update download status indicators
+                populateVoices();
             }
         } else {
             // Non-streaming mode (original logic)
@@ -120,6 +125,8 @@ generateBtn.addEventListener('click', async () => {
             audioPlayer.src = url;
             
             statusDiv.textContent = 'Speech generated successfully!';
+            // Refresh voices list to update download status indicators
+            populateVoices();
             
             await new Promise((resolve) => {
                 const stopHandler = () => {
@@ -169,8 +176,14 @@ generateBtn.disabled = false;
 // Populate voices dynamically
 async function populateVoices() {
     try {
-        const voices = await tts.voices();
+        const [voices, storedVoices] = await Promise.all([
+            tts.voices(),
+            tts.stored()
+        ]);
         console.log('Available Piper voices:', voices);
+        console.log('Stored (downloaded) voices:', storedVoices);
+        
+        storedVoicesSet = new Set(storedVoices);
         
         // Group voices by language
         const languages = {};
@@ -191,9 +204,17 @@ async function populateVoices() {
             optgroup.label = lang;
             
             languages[lang].sort((a, b) => a.name.localeCompare(b.name)).forEach(voice => {
+                const isDownloaded = storedVoicesSet.has(voice.key);
                 const option = document.createElement('option');
                 option.value = voice.key;
-                option.textContent = `${voice.name} (${voice.quality})`;
+                
+                const statusIndicator = isDownloaded ? '✓ ' : '○ ';
+                option.textContent = `${statusIndicator}${voice.name} (${voice.quality})`;
+                
+                if (isDownloaded) {
+                    option.dataset.downloaded = 'true';
+                }
+                
                 optgroup.appendChild(option);
             });
             
@@ -210,11 +231,85 @@ async function populateVoices() {
                 voiceSelect.selectedIndex = 0;
             }
         }
+        updateButtonStates();
 
     } catch (err) {
         console.error('Failed to fetch voices:', err);
         statusDiv.textContent = 'Error loading voices: ' + err.message;
     }
 }
+
+function updateButtonStates() {
+    const voiceId = voiceSelect.value;
+    const isDownloaded = storedVoicesSet.has(voiceId);
+    
+    if (isDownloaded) {
+        generateBtn.textContent = 'Generate Speech';
+        modelMgmtBtn.textContent = '🗑️';
+        modelMgmtBtn.title = 'Delete Model';
+    } else {
+        generateBtn.textContent = 'Download & Generate';
+        modelMgmtBtn.textContent = '💾';
+        modelMgmtBtn.title = 'Download Model';
+    }
+}
+
+voiceSelect.addEventListener('change', updateButtonStates);
+
+modelMgmtBtn.addEventListener('click', async () => {
+    const voiceId = voiceSelect.value;
+    if (!voiceId) return;
+    
+    const isDownloaded = storedVoicesSet.has(voiceId);
+    
+    if (isDownloaded) {
+        // Delete Logic
+        if (!confirm(`Are you sure you want to delete the model for ${voiceId}?`)) return;
+        
+        try {
+            await tts.remove(voiceId);
+            statusDiv.textContent = 'Model deleted.';
+            await populateVoices();
+        } catch (error) {
+            console.error('Delete failed:', error);
+            statusDiv.textContent = 'Delete failed: ' + error.message;
+        }
+    } else {
+        // Download Logic
+        modelMgmtBtn.disabled = true;
+        generateBtn.disabled = true;
+        statusDiv.textContent = `Downloading model: ${voiceId}...`;
+        
+        try {
+            await tts.download(voiceId, (progress) => {
+                if (progress.total) {
+                    const percent = Math.round((progress.loaded / progress.total) * 100);
+                    statusDiv.textContent = `Downloading model: ${percent}%`;
+                }
+            });
+            statusDiv.textContent = 'Model downloaded successfully!';
+            await populateVoices();
+        } catch (error) {
+            console.error('Download failed:', error);
+            statusDiv.textContent = 'Download failed: ' + error.message;
+        } finally {
+            generateBtn.disabled = false;
+            updateButtonStates();
+        }
+    }
+});
+
+flushBtn.addEventListener('click', async () => {
+    if (!confirm('Are you sure you want to delete ALL downloaded models? This cannot be undone.')) return;
+    
+    try {
+        await tts.flush();
+        statusDiv.textContent = 'All models cleared.';
+        await populateVoices();
+    } catch (error) {
+        console.error('Flush failed:', error);
+        statusDiv.textContent = 'Flush failed: ' + error.message;
+    }
+});
 
 populateVoices();
