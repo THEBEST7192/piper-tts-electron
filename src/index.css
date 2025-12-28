@@ -48,9 +48,36 @@ textarea:focus {
 
 .options {
   display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.voice-select-wrapper {
+  display: flex;
   align-items: center;
   gap: 1rem;
-  margin-top: 0.5rem;
+  width: 100%;
+}
+
+.toggle-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: #555;
+  user-select: none;
+  cursor: pointer;
+}
+
+.toggle-group input {
+  width: 1.2rem;
+  height: 1.2rem;
+  cursor: pointer;
+}
+
+.toggle-group label {
+  cursor: pointer;
 }
 
 select {
@@ -89,14 +116,14 @@ button {
 }
 
 #stop-btn {
-  background-color: #cc4b4b;
-  box-shadow: 0 4px 6px rgba(204, 75, 75, 0.2);
+  background-color: #b23a3a;
+  box-shadow: 0 4px 6px rgba(178, 58, 58, 0.2);
 }
 
 #stop-btn:hover:not(:disabled) {
-  background-color: #b23a3a;
+  background-color: #9e2a2a;
   transform: translateY(-1px);
-  box-shadow: 0 6px 8px rgba(204, 75, 75, 0.3);
+  box-shadow: 0 6px 8px rgba(158, 42, 42, 0.3);
 }
 
 #stop-btn:active:not(:disabled) {
@@ -115,9 +142,15 @@ button:active:not(:disabled) {
 
 button:disabled {
   background-color: #e0e0e0;
-  color: #999;
+  color: #888;
   cursor: not-allowed;
   box-shadow: none;
+}
+
+#stop-btn:disabled {
+  background-color: #fce4e4;
+  color: #9e2a2a;
+  opacity: 0.8;
 }
 
 #status {

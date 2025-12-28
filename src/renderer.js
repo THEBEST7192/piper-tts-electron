@@ -7,8 +7,10 @@ const generateBtn = document.getElementById('generate-btn');
 const stopBtn = document.getElementById('stop-btn');
 const statusDiv = document.getElementById('status');
 const audioPlayer = document.getElementById('audio-player');
+const streamToggle = document.getElementById('stream-toggle');
 
 let isGenerating = false;
+let shouldStop = false;
 
 generateBtn.addEventListener('click', async () => {
     const text = textInput.value.trim();
@@ -20,6 +22,7 @@ generateBtn.addEventListener('click', async () => {
     const voiceId = voiceSelect.value;
     
     isGenerating = true;
+    shouldStop = false;
     generateBtn.disabled = true;
     stopBtn.disabled = false;
     statusDiv.textContent = 'Initializing Piper TTS...';
@@ -27,39 +30,120 @@ generateBtn.addEventListener('click', async () => {
     try {
         console.log(`Generating speech with Piper for voice: ${voiceId}`);
         
-        // Workaround for Piper TTS singleton bug: 
-        // If the voiceId changes, the library reuses the old session without updating the model.
-        // We force a new session by clearing the internal singleton instance if it exists.
+        // Workaround for Piper TTS singleton bug
         if (tts.TtsSession && tts.TtsSession._instance && tts.TtsSession._instance.voiceId !== voiceId) {
             console.log(`Voice changed from ${tts.TtsSession._instance.voiceId} to ${voiceId}. Resetting session.`);
             tts.TtsSession._instance = null;
         }
-        
-        // Show progress if downloading
-        const wavBlob = await tts.predict({
-            text: text,
-            voiceId: voiceId,
-        }, (progress) => {
-            if (progress.total) {
-                const percent = Math.round((progress.loaded / progress.total) * 100);
-                statusDiv.textContent = `Downloading model: ${percent}%`;
-            } else {
-                statusDiv.textContent = 'Generating speech...';
-            }
-        });
 
-        console.log('Speech generated, playing audio...');
-        const url = URL.createObjectURL(wavBlob);
-        audioPlayer.src = url;
-        audioPlayer.play();
-        
-        statusDiv.textContent = 'Speech generated successfully!';
-        
-        audioPlayer.onended = () => {
-            URL.revokeObjectURL(url);
-            statusDiv.textContent = 'Playback finished.';
-            stopBtn.disabled = true;
-        };
+        if (streamToggle.checked) {
+            // Split text into sentences
+            const sentences = text.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 0);
+            console.log(`Streaming mode: ${sentences.length} sentences detected.`);
+
+            for (let i = 0; i < sentences.length; i++) {
+                if (shouldStop) break;
+                
+                statusDiv.textContent = `Generating sentence ${i + 1} of ${sentences.length}...`;
+                
+                const wavBlob = await tts.predict({
+                    text: sentences[i],
+                    voiceId: voiceId,
+                }, (progress) => {
+                    if (progress.total) {
+                        const percent = Math.round((progress.loaded / progress.total) * 100);
+                        statusDiv.textContent = `Downloading model: ${percent}%`;
+                    }
+                });
+
+                if (shouldStop) break;
+
+                console.log(`Playing sentence ${i + 1}/${sentences.length}`);
+                const url = URL.createObjectURL(wavBlob);
+                audioPlayer.src = url;
+                
+                await new Promise((resolve) => {
+                    const stopHandler = () => {
+                        shouldStop = true;
+                        audioPlayer.pause();
+                        finish();
+                    };
+
+                    const finish = () => {
+                        audioPlayer.onended = null;
+                        audioPlayer.onerror = null;
+                        stopBtn.removeEventListener('click', stopHandler);
+                        URL.revokeObjectURL(url);
+                        resolve();
+                    };
+
+                    audioPlayer.onended = finish;
+                    audioPlayer.onerror = (e) => {
+                        console.error('Audio playback error:', e);
+                        finish();
+                    };
+
+                    stopBtn.addEventListener('click', stopHandler, { once: true });
+                    
+                    audioPlayer.play().catch(err => {
+                        console.error('Playback failed:', err);
+                        finish();
+                    });
+                });
+                
+                statusDiv.textContent = `Sentence ${i + 1} finished.`;
+            }
+            
+            if (shouldStop) {
+                statusDiv.textContent = 'Streaming stopped.';
+            } else {
+                statusDiv.textContent = 'Streaming finished successfully!';
+            }
+        } else {
+            // Non-streaming mode (original logic)
+            const wavBlob = await tts.predict({
+                text: text,
+                voiceId: voiceId,
+            }, (progress) => {
+                if (progress.total) {
+                    const percent = Math.round((progress.loaded / progress.total) * 100);
+                    statusDiv.textContent = `Downloading model: ${percent}%`;
+                } else {
+                    statusDiv.textContent = 'Generating speech...';
+                }
+            });
+
+            if (shouldStop) return;
+
+            console.log('Speech generated, playing audio...');
+            const url = URL.createObjectURL(wavBlob);
+            audioPlayer.src = url;
+            
+            statusDiv.textContent = 'Speech generated successfully!';
+            
+            await new Promise((resolve) => {
+                const stopHandler = () => {
+                    shouldStop = true;
+                    audioPlayer.pause();
+                    finish();
+                };
+
+                const finish = () => {
+                    audioPlayer.onended = null;
+                    audioPlayer.onerror = null;
+                    stopBtn.removeEventListener('click', stopHandler);
+                    URL.revokeObjectURL(url);
+                    statusDiv.textContent = 'Playback finished.';
+                    resolve();
+                };
+
+                audioPlayer.onended = finish;
+                audioPlayer.onerror = finish;
+
+                stopBtn.addEventListener('click', stopHandler, { once: true });
+                audioPlayer.play().catch(finish);
+            });
+        }
 
     } catch (error) {
         console.error('Piper generation failed:', error);
@@ -67,17 +151,15 @@ generateBtn.addEventListener('click', async () => {
     } finally {
         isGenerating = false;
         generateBtn.disabled = false;
-        if (audioPlayer.paused) {
-            stopBtn.disabled = true;
-        }
+        stopBtn.disabled = true;
     }
 });
 
 stopBtn.addEventListener('click', () => {
+    shouldStop = true;
     audioPlayer.pause();
     audioPlayer.currentTime = 0;
-    statusDiv.textContent = 'Stopped.';
-    stopBtn.disabled = true;
+    statusDiv.textContent = 'Stopping...';
 });
 
 // Initial status
