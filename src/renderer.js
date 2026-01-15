@@ -176,6 +176,7 @@ generateBtn.disabled = false;
 // Populate voices dynamically
 async function populateVoices() {
     try {
+        const currentSelection = voiceSelect.value;
         const [voices, storedVoices] = await Promise.all([
             tts.voices(),
             tts.stored()
@@ -221,8 +222,12 @@ async function populateVoices() {
             voiceSelect.appendChild(optgroup);
         });
 
-        // Set a default voice if available
-        if (voiceSelect.options.length > 0) {
+        // Restore previous selection if it still exists
+        const optionExists = Array.from(voiceSelect.options).some(opt => opt.value === currentSelection);
+        if (currentSelection && optionExists) {
+            voiceSelect.value = currentSelection;
+        } else if (voiceSelect.options.length > 0) {
+            // Set a default voice if available
             // Prefer an English voice as default if it exists
             const enVoice = Array.from(voiceSelect.options).find(opt => opt.value.startsWith('en_US'));
             if (enVoice) {
